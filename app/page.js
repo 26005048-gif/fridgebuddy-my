@@ -7,6 +7,7 @@ import {
   STYLE_OPTIONS,
   URGENCY_STYLES,
   URGENCY_LABELS,
+  CUISINE_OPTIONS,
   addDays,
   daysLeft,
   urgencyLevel,
@@ -133,6 +134,7 @@ export default function Home() {
   const [impact, setImpact] = useState({ savedRM: 0, wasteKg: 0, mealsCooked: 0 });
   const [equipment, setEquipment] = useState('full-kitchen');
   const [style, setStyle] = useState('quick');
+  const [cuisine, setCuisine] = useState('malaysian');
   const [recipes, setRecipes] = useState(null);
   const [loadingRecipes, setLoadingRecipes] = useState(false);
   const [aiStatus, setAiStatus] = useState(null);
@@ -283,6 +285,7 @@ export default function Home() {
           ingredients: selectedItems.map((i) => ({ name: i.name, daysLeft: daysLeft(i.expiry) })),
           equipment,
           style,
+          cuisine,
         }),
       });
       const data = await res.json();
@@ -571,6 +574,24 @@ export default function Home() {
                     style === opt.id
                       ? 'bg-amber-400 text-amber-900 border-amber-400'
                       : 'bg-stone-50 text-gray-600 border-gray-200 hover:border-amber-300'
+                  }`}
+                >
+                  {opt.emoji} {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Cuisine</div>
+            <div className="flex flex-wrap gap-2">
+              {CUISINE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  onClick={() => setCuisine(opt.id)}
+                  className={`text-xs font-semibold py-2 px-3 rounded-full border transition ${
+                    cuisine === opt.id
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-stone-50 text-gray-600 border-gray-200 hover:border-emerald-300'
                   }`}
                 >
                   {opt.emoji} {opt.label}
