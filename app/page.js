@@ -31,7 +31,7 @@ const WASTE_MILESTONES = [
   { value: 10, label: ' 📦 a grocery box' },
 ];
 
-function ImpactDetails() {
+function ImpactDetails({ impact }) {
   const [expanded, setExpanded] = useState(false);
 
   return (
