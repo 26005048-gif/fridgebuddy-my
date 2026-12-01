@@ -26,7 +26,12 @@ const CUISINE_TEXT = {
 
 export async function POST(req) {
   try {
-    const { ingredients, equipment, style, cuisine } = await req.json();
+    const { ingredients, equipment, style, styles, cuisine } = await req.json();
+
+    // styles (array) is the new multi-select; fall back to old single style for compatibility
+    const selectedStyles = Array.isArray(styles) && styles.length > 0
+      ? styles
+      : [typeof style === 'string' && style ? style : 'family'];
 
     if (!Array.isArray(ingredients) || ingredients.length === 0) {
       return NextResponse.json({ error: 'Select at least one ingredient' }, { status: 400 });
@@ -41,6 +46,10 @@ export async function POST(req) {
       .join(', ');
 
     const cuisineLine = (CUISINE_TEXT[cuisine] || CUISINE_TEXT.malaysian);
+    const styleLine = selectedStyles
+      .map((s) => STYLE_TEXT[s] || null)
+      .filter(Boolean)
+      .join(' AND ') || 'Normal home-cooked style.';
 
     const content = await ilmuChat({
       temperature: 0.9,
@@ -58,7 +67,7 @@ export async function POST(req) {
             `IMPORTANT: where reasonably possible, COMBINE MULTIPLE of the selected ingredients into the SAME dish (e.g. fish + vegetables + egg in one meal) rather than featuring only one ingredient. Use as many of the listed ingredients as each dish sensibly allows.\n\n` +
             `Cuisine: ${cuisineLine}\n\n` +
             `Equipment constraint (STRICT — every instruction step must respect it): ${EQUIPMENT_TEXT[equipment] || EQUIPMENT_TEXT['full-kitchen']}.\n` +
-            `Cooking style: ${STYLE_TEXT[style] || STYLE_TEXT['family']}.\n\n` +
+            `Cooking style & dietary requirements (STRICT — all must be respected simultaneously): ${styleLine}\n\n` +
             'Prioritise ingredients closest to expiry. Common pantry staples (rice, oil, salt, sugar, chili, soy sauce) may be assumed available but list them in pantryStaplesNeeded.\n\n' +
             'For each recipe estimate: estimatedSavingsRM (Ringgit Malaysia saved by not throwing these items away, realistic number) and estimatedWasteSavedKg (kg of food waste avoided, realistic number).\n\n' +
             'Respond as JSON: {"recipes":[{"title":"...","prepTime":"...","equipmentUsed":"...","usedExpiringItems":["..."],"pantryStaplesNeeded":["..."],"estimatedSavingsRM":5.5,"estimatedWasteSavedKg":0.4,"instructions":["step 1","step 2"]}]}',

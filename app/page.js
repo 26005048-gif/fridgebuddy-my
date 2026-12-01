@@ -133,7 +133,7 @@ export default function Home() {
   const [selected, setSelected] = useState({});
   const [impact, setImpact] = useState({ savedRM: 0, wasteKg: 0, mealsCooked: 0 });
   const [equipment, setEquipment] = useState('full-kitchen');
-  const [style, setStyle] = useState('quick');
+  const [style, setStyle] = useState(['quick']); // multi-select: quick / family / halal
   const [cuisine, setCuisine] = useState('malaysian');
   const [recipes, setRecipes] = useState(null);
   const [loadingRecipes, setLoadingRecipes] = useState(false);
@@ -284,7 +284,7 @@ export default function Home() {
         body: JSON.stringify({
           ingredients: selectedItems.map((i) => ({ name: i.name, daysLeft: daysLeft(i.expiry) })),
           equipment,
-          style,
+          styles: style,
           cuisine,
         }),
       });
@@ -564,22 +564,34 @@ export default function Home() {
             </div>
           </div>
           <div>
-            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Dietary / Style</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {STYLE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  onClick={() => setStyle(opt.id)}
-                  className={`text-xs font-semibold py-2.5 px-2 rounded-xl border transition ${
-                    style === opt.id
-                      ? 'bg-amber-400 text-amber-900 border-amber-400'
-                      : 'bg-stone-50 text-gray-600 border-gray-200 hover:border-amber-300'
-                  }`}
-                >
-                  {opt.emoji} {opt.label}
-                </button>
-              ))}
+            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
+              Dietary / Style <span className="normal-case font-normal">(can pick more than one)</span>
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {STYLE_OPTIONS.map((opt) => {
+                const active = style.includes(opt.id);
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() =>
+                      setStyle((prev) =>
+                        prev.includes(opt.id) ? prev.filter((s) => s !== opt.id) : [...prev, opt.id]
+                      )
+                    }
+                    className={`text-xs font-semibold py-2.5 px-2 rounded-xl border transition ${
+                      active
+                        ? 'bg-amber-400 text-amber-900 border-amber-400'
+                        : 'bg-stone-50 text-gray-600 border-gray-200 hover:border-amber-300'
+                    }`}
+                  >
+                    {active ? '✓ ' : ''}{opt.emoji} {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            {style.length === 0 && (
+              <p className="text-[11px] text-gray-400 mt-1.5">No style selected — the AI will use a normal home-cooked style.</p>
+            )}
           </div>
           <div>
             <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Cuisine</div>
