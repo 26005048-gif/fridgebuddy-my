@@ -29,6 +29,7 @@ export async function POST(req) {
     const content = await ilmuChat({
       temperature: 0.2,
       maxTokens: 1500,
+      vision: true,
       messages: [
         {
           role: 'system',
