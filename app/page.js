@@ -43,12 +43,13 @@ function ImpactDetails() {
         {expanded ? '▲ Hide impact details' : '▼ View impact details'}
       </button>
 
-      {expanded && <ImpactStats />}
+      {expanded && <ImpactStats impact={impact} />}
     </div>
   );
 }
 
-function ImpactStats() {
+function ImpactStats({ impact }) {
+  if (!impact) return null;
   const { savedRM, wasteKg, mealsCooked } = impact;
 
   const moneyNext = MONEY_MILESTONES.find((m) => savedRM < m.value);
