@@ -31,7 +31,24 @@ const WASTE_MILESTONES = [
   { value: 10, label: ' 📦 a grocery box' },
 ];
 
-function ImpactDetails({ impact }) {
+function ImpactDetails() {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div className="mt-3">
+      <button
+        onClick={() => setExpanded((e) => !e)}
+        className="w-full bg-white/15 hover:bg-white/25 rounded-xl py-2 text-[12px] font-semibold text-white transition"
+      >
+        {expanded ? '▲ Hide impact details' : '▼ View impact details'}
+      </button>
+
+      {expanded && <ImpactStats />}
+    </div>
+  );
+}
+
+function ImpactStats() {
   const { savedRM, wasteKg, mealsCooked } = impact;
 
   const moneyNext = MONEY_MILESTONES.find((m) => savedRM < m.value);
@@ -50,7 +67,7 @@ function ImpactDetails({ impact }) {
   const co2 = (wasteKg * 2.5).toFixed(1);
 
   return (
-    <div className="mt-3 bg-white/10 rounded-xl p-3 text-left">
+    <div className="mt-2 bg-white/10 rounded-xl p-3 text-left">
       <div className="text-[11px] text-emerald-100 leading-relaxed">
         Each recipe card estimates how much you'd have thrown away: based on typical
         Malaysian prices and portion weights of the ingredients it used. Tap
