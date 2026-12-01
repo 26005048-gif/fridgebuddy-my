@@ -16,107 +16,6 @@ const STYLE_TEXT = {
   halal: 'HALAL-FRIENDLY: no pork, no lard, no alcohol. Use halal-certified or plant-based substitutes where relevant.',
 };
 
-// Offline fallback so the demo works without an API key.
-// Picks 2 Malaysian recipes from templates, matching equipment constraints.
-function fallbackRecipes(ingredients, equipment, style) {
-  const eqText = {
-    'full-kitchen': 'Wok + stove',
-    'rice-cooker': 'Rice cooker only',
-    'air-fryer': 'Air fryer / microwave only',
-  }[equipment] || 'Wok + stove';
-
-  const templates = {
-    'full-kitchen': [
-      {
-        title: 'Nasi Goreng Kampung Express',
-        steps: [
-          'Heat oil in a wok over medium-high flame.',
-          'Pound or chop garlic, onion and chili, then stir-fry until fragrant.',
-          'Add the expiring ingredients (meat/veg first) and cook until done.',
-          'Push everything aside, scramble an egg in the wok if available.',
-          'Add rice, kicap manis and salt; toss on high heat for 3 minutes.',
-          'Serve hot.',
-        ],
-      },
-      {
-        title: 'Mee Goreng Mamak Style',
-        steps: [
-          'Boil yellow mee for 1 minute, drain.',
-          'Stir-fry garlic and onion in the wok until golden.',
-          'Add expiring protein/vegetables and toss for 2 minutes.',
-          'Add mee, kicap manis, a pinch of sugar and chili; toss 3 minutes.',
-          'Plate up and enjoy.',
-        ],
-      },
-    ],
-    'rice-cooker': [
-      {
-        title: 'Rice Cooker One-Pot Chicken Rice',
-        steps: [
-          'Rinse rice in the rice cooker pot and add water as normal.',
-          'Place expiring meat and vegetables on top of the rice.',
-          'Drizzle kicap manis, oil and a pinch of salt over everything.',
-          'Close the lid and press cook — wait for it to finish.',
-          'Fluff the rice, mix everything and rest 5 minutes before eating.',
-        ],
-      },
-      {
-        title: 'Rice Cooker Tomato Egg Rice Bowl',
-        steps: [
-          'Add rice and water to the rice cooker pot.',
-          'Add chopped expiring vegetables and tomatoes on top.',
-          'Cook until the rice is done.',
-          'In the last 5 minutes (rice still hot), stir in beaten eggs and close the lid — residual heat cooks the egg.',
-          'Season with kicap manis and pepper, then mix well.',
-        ],
-      },
-    ],
-    'air-fryer': [
-      {
-        title: 'Air Fryer Ayam Goreng Kunyit',
-        steps: [
-          'Marinate expiring meat with turmeric, salt, pepper and a little oil.',
-          'Air fry at 180°C for 12–15 minutes, flipping halfway.',
-          'Microwave the vegetables for 1–2 minutes until just tender.',
-          'Toss everything with kicap manis and serve with rice.',
-        ],
-      },
-      {
-        title: 'Microwave Cheesy Mee Goreng Cup',
-        steps: [
-          'Soak yellow mee or instant noodles in hot water for 3 minutes, then drain.',
-          'Mix in expiring vegetables and microwave 1 minute.',
-          'Season with kicap manis and chili; top with cheese slices.',
-          'Microwave 30 seconds until the cheese melts.',
-        ],
-      },
-    ],
-  };
-
-  const stylePrefix = {
-    quick: '10-Min ',
-    family: 'Family ',
-    halal: '',
-  }[style] || '';
-
-  const picked = templates[equipment] || templates['full-kitchen'];
-  const expiring = ingredients.slice(0, 2).map((i) => i.name);
-  const savings = Math.min(25, 2.5 + ingredients.length * 1.5);
-  const waste = Math.min(2.5, 0.15 + ingredients.length * 0.12);
-
-  return picked.map((t) => ({
-    title: stylePrefix + t.title,
-    prepTime: style === 'quick' ? '10 minutes' : '25 minutes',
-    equipmentUsed: eqText,
-    usedExpiringItems: expiring,
-    pantryStaplesNeeded: ['Rice/noodles', 'Kicap manis', 'Cooking oil', 'Salt', 'Chili'],
-    estimatedSavingsRM: Math.round(savings * 100) / 100,
-    estimatedWasteSavedKg: Math.round(waste * 100) / 100,
-    instructions: t.steps,
-    fallback: true,
-  }));
-}
-
 export async function POST(req) {
   try {
     const { ingredients, equipment, style } = await req.json();
@@ -126,7 +25,7 @@ export async function POST(req) {
     }
 
     if (!process.env.ILMU_API_KEY) {
-      return NextResponse.json({ recipes: fallbackRecipes(ingredients, equipment, style) });
+      return NextResponse.json({ recipes: fallbackRecipes(ingredients, equipment, style), fallback: true });
     }
 
     const ingredientList = ingredients
@@ -134,13 +33,13 @@ export async function POST(req) {
       .join(', ');
 
     const content = await ilmuChat({
-      temperature: 0.7,
+      temperature: 0.9,
       maxTokens: 2500,
       messages: [
         {
           role: 'system',
           content:
-            'You are a Malaysian home-cooking AI chef for a food-waste-reduction app. You create authentic Malaysian recipes (e.g. nasi goreng, mee goreng, telur dadar, sayur campur, ikan goreng, sambal dishes) adapted to whatever equipment the user has. Respond with ONLY valid JSON, no prose.',
+            'You are a Malaysian home-cooking AI chef for a food-waste-reduction app. You create authentic Malaysian recipes (e.g. nasi goreng, mee goreng, telur dadar, sayur campur, ikan goreng, sambal dishes, asam pedas, curry) adapted to whatever equipment the user has. Be creative: vary the dishes between requests. Respond with ONLY valid JSON, no prose.',
         },
         {
           role: 'user',
@@ -179,4 +78,180 @@ export async function POST(req) {
     console.error('generate-recipes error:', err);
     return NextResponse.json({ error: err.message || 'Failed to generate recipes' }, { status: 500 });
   }
+}
+
+// ---------------------------------------------------------------------------
+// Offline fallback so the demo works without an API key.
+// Ingredient-aware: matches protein/vegetable/staple keywords to suitable
+// Malaysian dishes, rotates through a pool so results don't repeat.
+// ---------------------------------------------------------------------------
+
+// keyword -> dish pool per equipment. Each dish: title + steps.
+function dishPool() {
+  return {
+    fish: {
+      'full-kitchen': [
+        { title: 'Ikan Goreng Kicap', steps: ['Rub fish with salt, turmeric and a little flour.', 'Deep-fry or pan-fry the fish until crispy and golden.', 'Sliced onion and chili, soak in kicap manis as a dipping sauce.', 'Serve hot with rice.'] },
+        { title: 'Asam Pedas Fish', steps: ['Blend onion, garlic, chili and belacan.', 'Sauté the paste in a pot until fragrant.', 'Add tamarind juice, water and bring to a boil.', 'Slip in the fish and simmer 8 minutes until cooked.', 'Add okra/tomato, season with salt and sugar.'] },
+        { title: 'Steamed Fish with Ginger Soy', steps: ['Place fish on a heatproof plate with ginger strips.', 'Steam over high heat 8–10 minutes.', 'Pour off excess liquid, top with spring onion.', 'Drizzle hot oil and a mix of soy sauce + kicap manis over the fish.'] },
+      ],
+      'rice-cooker': [
+        { title: 'Rice Cooker Fish Congee', steps: ['Rinse rice with extra water (1:6 ratio) in the pot.', 'Add ginger slices and the fish fillets on top.', 'Press cook; once done, stir and mash the fish into the porridge.', 'Season with kicap manis, pepper and sesame oil if available.'] },
+        { title: 'One-Pot Fish Rice (Rice Cooker)', steps: ['Rinse rice in the cooker pot with normal water level.', 'Lay fish pieces on top with ginger and tomato wedges.', 'Drizzle kicap manis, oil, salt and white pepper.', 'Press cook; fluff and mix when done, rest 5 minutes.'] },
+      ],
+      'air-fryer': [
+        { title: 'Air Fryer Sambal Fish Fillet', steps: ['Coat fish fillets in a mix of sambal paste, salt and oil.', 'Air fry 180°C for 10–12 minutes, flip halfway.', 'Serve with rice or bread.'] },
+        { title: 'Microwave Steamed-Style Fish', steps: ['Place fish in a microwave-safe dish with ginger and a splash of kicap manis.', 'Cover and microwave on medium for 3–4 minutes.', 'Rest 1 minute, top with spring onion and a drizzle of hot oil.'] },
+      ],
+    },
+    chicken: {
+      'full-kitchen': [
+        { title: 'Ayam Goreng Berlada', steps: ['Season chicken with salt, turmeric and pepper; fry until cooked and golden.', 'In a wok, sauté sliced onion, garlic and bird\'s eye chili.', 'Toss the fried chicken in the sambal until coated.', 'Serve with hot rice and cucumber.'] },
+        { title: 'Kari Ayam Simple', steps: ['Sauté curry paste (or curry powder + garlic + onion) in oil.', 'Add chicken pieces and coat well.', 'Pour in coconut milk or water, simmer 20 minutes.', 'Add potatoes if available; season and simmer until tender.'] },
+        { title: 'Hainanese-Style Chicken Rice', steps: ['Boil chicken with ginger and garlic; keep the broth.', 'Fry rice briefly with garlic and chicken fat, then cook with broth.', 'Shred the chicken; serve over rice with chili sauce and cucumber.'] },
+      ],
+      'rice-cooker': [
+        { title: 'Rice Cooker Hainan Chicken Rice', steps: ['Rinse rice in the pot; add ginger slices and a pinch of salt.', 'Place chicken thigh pieces on top of the rice.', 'Press cook; the chicken steams as the rice cooks.', 'Shred the chicken, mix into rice with kicap manis and pepper.'] },
+        { title: 'Rice Cooker Soy Sauce Chicken', steps: ['Place chicken in the pot with kicap manis, oyster sauce, garlic and ginger.', 'Press cook and let everything steam together.', 'Shred or chop, spoon the sauce over, serve with rice cooked in the same pot.'] },
+      ],
+      'air-fryer': [
+        { title: 'Air Fryer Ayam Kunyit', steps: ['Marinate chicken with turmeric, salt, pepper and oil (10 min if possible).', 'Air fry 180°C for 15 minutes, flip halfway.', 'Toss with sautéed (or microwaved) onion and chili.'] },
+        { title: 'Air Fryer Honey Soy Chicken Wings', steps: ['Marinate wings with honey, kicap manis, garlic and pepper.', 'Air fry 180°C for 12–15 minutes, flipping once.', 'Glaze with the leftover marinade in the last 2 minutes.'] },
+      ],
+    },
+    egg: {
+      'full-kitchen': [
+        { title: 'Telur Dadar Cili', steps: ['Beat eggs with sliced chili, onion and a pinch of salt.', 'Fry in hot oil until puffy and golden on both sides.', 'Serve with kicap manis and rice.'] },
+        { title: 'Telur Bungkus (Egg Wrap)', steps: ['Beat eggs with salt and pepper.', 'Pour into a hot oiled pan, add filling in the centre.', 'Fold the edges over to wrap; flip to seal.', 'Serve whole with rice or bread.'] },
+      ],
+      'rice-cooker': [
+        { title: 'Rice Cooker Steamed Egg Custard (Chawanmushi MY Style)', steps: ['Beat eggs with water (1:1.5), salt and white pepper.', 'Pour into a heatproof bowl, place on a rack or directly into the pot with water.', 'Cook/steam until just set (about 10 minutes).', 'Top with kicap manis and spring onion.'] },
+      ],
+      'air-fryer': [
+        { title: 'Air Fryer Egg Muffin Cups', steps: ['Beat eggs with chopped vegetables, salt and pepper.', 'Pour into greased muffin tins or ramekins.', 'Air fry 160°C for 8–10 minutes until set.', 'Pop out and eat warm.'] },
+      ],
+    },
+    tofu: {
+      'full-kitchen': [
+        { title: 'Taugeh Tofu Stir-Fry', steps: ['Pan-fry tofu cubes until golden; set aside.', 'Stir-fry garlic and bean sprouts 1 minute on high heat.', 'Return tofu, add kicap manis and white pepper; toss 30 seconds.', 'Serve immediately with rice.'] },
+        { title: 'Mapo-Style Tofu', steps: ['Fry garlic, chili and sambal paste in oil.', 'Add tofu cubes and a splash of water; simmer 5 minutes.', 'Season with kicap manis; thicken with a little cornstarch water.', 'Top with spring onion.'] },
+      ],
+      'rice-cooker': [
+        { title: 'Rice Cooker Mapo Tofu Rice', steps: ['Rinse rice in the pot with normal water.', 'Mix cubed tofu with sambal paste, kicap manis and oil; pour over rice.', 'Press cook; stir everything together when done.', 'Rest 5 minutes and top with spring onion if available.'] },
+      ],
+      'air-fryer': [
+        { title: 'Air Fryer Crispy Tofu Bites', steps: ['Press tofu dry, cube, and toss with oil, salt and cornstarch.', 'Air fry 190°C for 12 minutes until crispy.', 'Dip in kicap manis + chili sauce.'] },
+      ],
+    },
+    noodle: {
+      'full-kitchen': [
+        { title: 'Mee Goreng Mamak', steps: ['Boil noodles 1 minute, drain.', 'Sauté garlic, onion and sambal; add egg if available.', 'Toss in noodles with kicap manis, sweet soy and a splash of water.', 'Add bean sprouts last; season and serve with lime.'] },
+        { title: 'Kuey Teow Goreng', steps: ['High heat, oil, garlic; add protein and cook through.', 'Add kuey teow, kicap manis, light soy and pepper; toss 2 minutes.', 'Push aside, scramble an egg, mix everything with bean sprouts.'] },
+      ],
+      'rice-cooker': [
+        { title: 'Rice Cooker Braised Noodles', steps: ['Place drained noodles in the pot with a little water.', 'Add kicap manis, oyster sauce, garlic and any protein/veg.', 'Press cook for one cycle; stir halfway through.', 'Serve straight from the pot.'] },
+      ],
+      'air-fryer': [
+        { title: 'Dry-Style Microwave Mee Goreng', steps: ['Soak noodles in hot water 3 minutes; drain well.', 'Mix with kicap manis, oil, chili and seasonings.', 'Microwave 1 minute; toss and microwave 30 seconds more.'] },
+      ],
+    },
+    rice: {
+      'full-kitchen': [
+        { title: 'Nasi Goreng Kampung', steps: ['Sauté pounded garlic, onion and chili in oil.', 'Add any protein and cook through.', 'Add rice, kicap manis and salt; fry on high heat 3 minutes.', 'Top with a fried egg and serve.'] },
+        { title: 'Nasi Pattaya', steps: ['Fry rice with ingredients and kicap manis; set aside.', 'Beat eggs with salt; pour into a hot pan as a thin omelette.', 'Place rice in the centre and wrap the egg around it.', 'Serve with chili sauce.'] },
+      ],
+      'rice-cooker': [
+        { title: 'Rice Cooker Mixed Rice (Fanfan)', steps: ['Rinse rice; add normal water.', 'Layer chopped expiring vegetables and protein on top.', 'Drizzle kicap manis, oyster sauce, oil and salt.', 'Press cook; mix well when done and rest 5 minutes.'] },
+      ],
+      'air-fryer': [
+        { title: 'Crispy Rice Paper / Fried Rice Bites', steps: ['Mix cold rice with egg, kicap manis and chopped veg.', 'Press into small patties.', 'Air fry 190°C for 10 minutes until crisp edges; flip halfway.'] },
+      ],
+    },
+    veg: {
+      'full-kitchen': [
+        { title: 'Sayur Goreng Kampung', steps: ['Heat oil; fry garlic and onion until fragrant.', 'Add hard veg first, leafy veg last; toss on high heat.', 'Season with kicap manis, salt and pepper.', 'Serve with rice and sambal.'] },
+        { title: 'Stir-Fried Veg with Oyster Sauce', steps: ['Blanch vegetables 30 seconds in boiling water; drain.', 'Sauté garlic in oil, return vegetables.', 'Add oyster sauce and a splash of water; toss 1 minute.'] },
+      ],
+      'rice-cooker': [
+        { title: 'Rice Cooker Veggie Rice Bowl', steps: ['Chop vegetables and layer over rinsed rice and water.', 'Drizzle oyster sauce, kicap manis, oil and pepper.', 'Press cook; stir through when done.', 'Add a beaten egg in the last 5 minutes if available.'] },
+      ],
+      'air-fryer': [
+        { title: 'Air Fryer Roasted Veg', steps: ['Chop vegetables, toss with oil, salt and pepper.', 'Air fry 180°C for 10–12 minutes, shake halfway.', 'Finish with kicap manis drizzle.'] },
+      ],
+    },
+    generic: {
+      'full-kitchen': [
+        { title: 'Goreng Campur (Everything Fried)', steps: ['Heat oil in a wok; sauté garlic and onion.', 'Add proteins first, then vegetables; cook through.', 'Season with kicap manis, salt and chili; toss well.', 'Serve with rice or bread.'] },
+        { title: 'Sos Telur Masak', steps: ['Fry garlic, onion and chili until fragrant.', 'Add water, kicap manis, oyster sauce and a little cornstarch to thicken.', 'Simmer any vegetables/protein in the sauce 5 minutes.', 'Serve with rice.'] },
+      ],
+      'rice-cooker': [
+        { title: 'Rice Cooker Everything-on-Top Rice', steps: ['Rinse rice with normal water.', 'Layer all expiring ingredients on top.', 'Add kicap manis, oil and salt; press cook.', 'Mix, rest 5 minutes, eat straight from the pot.'] },
+      ],
+      'air-fryer': [
+        { title: 'Air Fryer Mixed Grill Plate', steps: ['Season everything with oil, salt, pepper and kicap manis.', 'Air fry 180°C for 10–15 minutes depending on thickness.', 'Serve with microwave-warmed rice or bread.'] },
+      ],
+    },
+  };
+}
+
+function pickDishes(ingredients, equipment, usedTitles) {
+  const text = ingredients.map((i) => i.name.toLowerCase()).join(' ');
+  const pool = dishPool();
+
+  // Prioritise the most specific matching keyword group
+  const priority = [
+    ['fish', /fish|ikan|sardine|tuna|salmon|prawn|udang|shrimp|seafood/],
+    ['chicken', /chicken|ayam|beef|daging|minced/],
+    ['egg', /egg|telur/],
+    ['tofu', /tofu|tau/],
+    ['noodle', /noodle|mee|kuey|mi\b|pasta/],
+    ['veg', /kangkung|sawi|cabbage|bok choy|carrot|broccoli|bean sprout|tomato|sayur|vegetable|kubis/],
+    ['rice', /rice|nasi/],
+  ];
+
+  let group = 'generic';
+  for (const [name, re] of priority) {
+    if (re.test(text)) { group = name; break; }
+  }
+
+  const dishes = (pool[group] && pool[group][equipment]) || pool.generic[equipment] || pool.generic['full-kitchen'];
+  const fresh = dishes.filter((d) => !usedTitles.has(d.title));
+  const usable = fresh.length > 0 ? fresh : dishes;
+  // Rotate deterministically by ingredient count so repeated clicks vary
+  const offset = ingredients.length % usable.length;
+  return [usable[offset % usable.length], usable[(offset + 1) % usable.length]];
+}
+
+function fallbackRecipes(ingredients, equipment, style) {
+  const eqText = {
+    'full-kitchen': 'Wok + stove',
+    'rice-cooker': 'Rice cooker only',
+    'air-fryer': 'Air fryer / microwave only',
+  }[equipment] || 'Wok + stove';
+
+  const stylePrefix = { quick: '10-Min ', family: 'Family ', halal: '' }[style] || '';
+
+  // Track titles used in this session so repeated requests rotate dishes
+  if (!globalThis.__fbUsedTitles) globalThis.__fbUsedTitles = new Set();
+  const usedTitles = globalThis.__fbUsedTitles;
+
+  const picked = pickDishes(ingredients, equipment, usedTitles);
+  picked.forEach((d) => usedTitles.add(d.title));
+  if (usedTitles.size > 40) usedTitles.clear(); // reset after a while
+
+  const expiring = ingredients.slice(0, 2).map((i) => i.name);
+  const savings = Math.min(25, 2.5 + ingredients.length * 1.5);
+  const waste = Math.min(2.5, 0.15 + ingredients.length * 0.12);
+
+  return picked.map((t) => ({
+    title: stylePrefix + t.title,
+    prepTime: style === 'quick' ? '10 minutes' : '25 minutes',
+    equipmentUsed: eqText,
+    usedExpiringItems: expiring,
+    pantryStaplesNeeded: ['Rice/noodles', 'Kicap manis', 'Cooking oil', 'Salt', 'Chili'],
+    estimatedSavingsRM: Math.round(savings * 100) / 100,
+    estimatedWasteSavedKg: Math.round(waste * 100) / 100,
+    instructions: t.steps,
+    fallback: true,
+  }));
 }
