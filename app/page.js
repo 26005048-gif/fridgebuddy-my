@@ -17,6 +17,88 @@ import {
 
 const STORAGE_KEY = 'fridgebuddy-state-v1';
 
+// Visual explanations of what the impact numbers actually mean.
+const MONEY_MILESTONES = [
+  { value: 10, label: ' 🍜 5 mamak meals' },
+  { value: 25, label: ' 🐔 one whole chicken' },
+  { value: 50, label: ' 🛒 a week of veggie groceries' },
+  { value: 100, label: ' 🎉 a full trolley run' },
+];
+const WASTE_MILESTONES = [
+  { value: 1, label: ' 🍞 a loaf of bread' },
+  { value: 3, label: ' 🍉 a whole watermelon' },
+  { value: 5, label: ' 🛍️ one full plastic bag of food' },
+  { value: 10, label: ' 📦 a grocery box' },
+];
+
+function ImpactDetails({ impact }) {
+  const { savedRM, wasteKg, mealsCooked } = impact;
+
+  const moneyNext = MONEY_MILESTONES.find((m) => savedRM < m.value);
+  const moneyPrev = [...MONEY_MILESTONES].reverse().find((m) => savedRM >= m.value);
+  const moneyBase = moneyPrev ? moneyPrev.value : 0;
+  const moneyNextVal = moneyNext ? moneyNext.value : MONEY_MILESTONES[MONEY_MILESTONES.length - 1].value;
+  const moneyPct = Math.min(100, Math.round(((savedRM - moneyBase) / (moneyNextVal - moneyBase)) * 100));
+
+  const wasteNext = WASTE_MILESTONES.find((m) => wasteKg < m.value);
+  const wastePrev = [...WASTE_MILESTONES].reverse().find((m) => wasteKg >= m.value);
+  const wasteBase = wastePrev ? wastePrev.value : 0;
+  const wasteNextVal = wasteNext ? wasteNext.value : WASTE_MILESTONES[WASTE_MILESTONES.length - 1].value;
+  const wastePct = Math.min(100, Math.round(((wasteKg - wasteBase) / (wasteNextVal - wasteBase)) * 100));
+
+  // Rough CO2e: 1 kg of avoided food waste ≈ 2.5 kg CO2e
+  const co2 = (wasteKg * 2.5).toFixed(1);
+
+  return (
+    <div className="mt-3 bg-white/10 rounded-xl p-3 text-left">
+      <div className="text-[11px] text-emerald-100 leading-relaxed">
+        Each recipe card estimates how much you'd have thrown away: based on typical
+        Malaysian prices and portion weights of the ingredients it used. Tap
+        <span className="font-semibold"> &quot;I Cooked This!&quot; </span>to bank those savings here.
+      </div>
+
+      <div className="mt-2.5">
+        <div className="flex justify-between text-[11px] text-emerald-100 mb-1">
+          <span>
+            RM {savedRM.toFixed(2)} ≈ {moneyNext ? `next: ${moneyNext.label}` : 'you cleared every milestone! 🏆'}
+          </span>
+          <span>{moneyPct}%</span>
+        </div>
+        <div className="h-2.5 bg-white/20 rounded-full overflow-hidden">
+          <div className="h-full bg-amber-400 rounded-full transition-all duration-500" style={{ width: `${moneyPct}%` }} />
+        </div>
+      </div>
+
+      <div className="mt-2.5">
+        <div className="flex justify-between text-[11px] text-emerald-100 mb-1">
+          <span>
+            {wasteKg.toFixed(1)} kg ≈ {wasteNext ? `next: ${wasteNext.label}` : 'all milestones cleared! 🏆'}
+          </span>
+          <span>{wastePct}%</span>
+        </div>
+        <div className="h-2.5 bg-white/20 rounded-full overflow-hidden">
+          <div className="h-full bg-emerald-300 rounded-full transition-all duration-500" style={{ width: `${wastePct}%` }} />
+        </div>
+      </div>
+
+      <div className="mt-2.5 grid grid-cols-3 gap-2 text-center">
+        <div className="bg-white/10 rounded-lg py-1.5">
+          <div className="text-sm font-bold">{co2} kg</div>
+          <div className="text-[10px] text-emerald-100">CO₂e avoided 🌍</div>
+        </div>
+        <div className="bg-white/10 rounded-lg py-1.5">
+          <div className="text-sm font-bold">{mealsCooked > 0 ? (savedRM / mealsCooked).toFixed(2) : '0'}</div>
+          <div className="text-[10px] text-emerald-100">RM / meal 📊</div>
+        </div>
+        <div className="bg-white/10 rounded-lg py-1.5">
+          <div className="text-sm font-bold">{mealsCooked > 0 ? ((wasteKg * 1000) / mealsCooked).toFixed(0) : '0'} g</div>
+          <div className="text-[10px] text-emerald-100">saved / meal ⚖️</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function loadState() {
   if (typeof window === 'undefined') return null;
   try {
@@ -248,6 +330,7 @@ export default function Home() {
             <div className="text-[11px] text-emerald-100">Meals Cooked 🍽️</div>
           </div>
         </div>
+        {impact.mealsCooked > 0 && <ImpactDetails impact={impact} />}
       </header>
 
       {toast && (
@@ -402,8 +485,16 @@ export default function Home() {
                   />
                   <div className="flex-1 min-w-0">
                     <div className="font-medium text-sm truncate">{item.name}</div>
-                    <div className="text-xs text-gray-400">
-                      {item.category} · expires {item.expiry}
+                    <div className="text-xs text-gray-400 flex items-center gap-1">
+                      {item.category} ·
+                      <label className="sr-only">Expiry for {item.name}</label>
+                      <input
+                        type="date"
+                        value={item.expiry}
+                        onChange={(e) => updateItemExpiry(item.id, e.target.value)}
+                        className="text-xs text-gray-500 bg-stone-50 border border-gray-200 hover:border-emerald-300 rounded-md px-1 py-0.5 cursor-pointer"
+                        title="Click to edit expiry date"
+                      />
                     </div>
                   </div>
                   <span className={`text-[11px] font-semibold px-2 py-1 rounded-full border whitespace-nowrap ${URGENCY_STYLES[urgency]}`}>
@@ -488,6 +579,11 @@ export default function Home() {
             {recipes.map((r, idx) => (
               <div key={idx} className="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm">
                 <h3 className="text-xl font-bold text-emerald-800">{r.title}</h3>
+                {r.fallback && (
+                  <span className="inline-block mt-1 text-[10px] font-semibold bg-stone-100 text-gray-500 border border-gray-200 px-2 py-0.5 rounded-full">
+                    Offline demo recipe — add ILMU_API_KEY for AI-generated ones
+                  </span>
+                )}
                 <div className="flex flex-wrap gap-2 mt-2 text-[11px] font-semibold">
                   <span className="bg-stone-100 text-gray-600 px-2 py-1 rounded-full">⏱️ {r.prepTime}</span>
                   <span className="bg-stone-100 text-gray-600 px-2 py-1 rounded-full">🔧 {r.equipmentUsed}</span>

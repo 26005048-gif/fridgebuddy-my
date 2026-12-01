@@ -16,12 +16,117 @@ const STYLE_TEXT = {
   halal: 'HALAL-FRIENDLY: no pork, no lard, no alcohol. Use halal-certified or plant-based substitutes where relevant.',
 };
 
+// Offline fallback so the demo works without an API key.
+// Picks 2 Malaysian recipes from templates, matching equipment constraints.
+function fallbackRecipes(ingredients, equipment, style) {
+  const eqText = {
+    'full-kitchen': 'Wok + stove',
+    'rice-cooker': 'Rice cooker only',
+    'air-fryer': 'Air fryer / microwave only',
+  }[equipment] || 'Wok + stove';
+
+  const templates = {
+    'full-kitchen': [
+      {
+        title: 'Nasi Goreng Kampung Express',
+        steps: [
+          'Heat oil in a wok over medium-high flame.',
+          'Pound or chop garlic, onion and chili, then stir-fry until fragrant.',
+          'Add the expiring ingredients (meat/veg first) and cook until done.',
+          'Push everything aside, scramble an egg in the wok if available.',
+          'Add rice, kicap manis and salt; toss on high heat for 3 minutes.',
+          'Serve hot.',
+        ],
+      },
+      {
+        title: 'Mee Goreng Mamak Style',
+        steps: [
+          'Boil yellow mee for 1 minute, drain.',
+          'Stir-fry garlic and onion in the wok until golden.',
+          'Add expiring protein/vegetables and toss for 2 minutes.',
+          'Add mee, kicap manis, a pinch of sugar and chili; toss 3 minutes.',
+          'Plate up and enjoy.',
+        ],
+      },
+    ],
+    'rice-cooker': [
+      {
+        title: 'Rice Cooker One-Pot Chicken Rice',
+        steps: [
+          'Rinse rice in the rice cooker pot and add water as normal.',
+          'Place expiring meat and vegetables on top of the rice.',
+          'Drizzle kicap manis, oil and a pinch of salt over everything.',
+          'Close the lid and press cook — wait for it to finish.',
+          'Fluff the rice, mix everything and rest 5 minutes before eating.',
+        ],
+      },
+      {
+        title: 'Rice Cooker Tomato Egg Rice Bowl',
+        steps: [
+          'Add rice and water to the rice cooker pot.',
+          'Add chopped expiring vegetables and tomatoes on top.',
+          'Cook until the rice is done.',
+          'In the last 5 minutes (rice still hot), stir in beaten eggs and close the lid — residual heat cooks the egg.',
+          'Season with kicap manis and pepper, then mix well.',
+        ],
+      },
+    ],
+    'air-fryer': [
+      {
+        title: 'Air Fryer Ayam Goreng Kunyit',
+        steps: [
+          'Marinate expiring meat with turmeric, salt, pepper and a little oil.',
+          'Air fry at 180°C for 12–15 minutes, flipping halfway.',
+          'Microwave the vegetables for 1–2 minutes until just tender.',
+          'Toss everything with kicap manis and serve with rice.',
+        ],
+      },
+      {
+        title: 'Microwave Cheesy Mee Goreng Cup',
+        steps: [
+          'Soak yellow mee or instant noodles in hot water for 3 minutes, then drain.',
+          'Mix in expiring vegetables and microwave 1 minute.',
+          'Season with kicap manis and chili; top with cheese slices.',
+          'Microwave 30 seconds until the cheese melts.',
+        ],
+      },
+    ],
+  };
+
+  const stylePrefix = {
+    quick: '10-Min ',
+    family: 'Family ',
+    halal: '',
+  }[style] || '';
+
+  const picked = templates[equipment] || templates['full-kitchen'];
+  const expiring = ingredients.slice(0, 2).map((i) => i.name);
+  const savings = Math.min(25, 2.5 + ingredients.length * 1.5);
+  const waste = Math.min(2.5, 0.15 + ingredients.length * 0.12);
+
+  return picked.map((t) => ({
+    title: stylePrefix + t.title,
+    prepTime: style === 'quick' ? '10 minutes' : '25 minutes',
+    equipmentUsed: eqText,
+    usedExpiringItems: expiring,
+    pantryStaplesNeeded: ['Rice/noodles', 'Kicap manis', 'Cooking oil', 'Salt', 'Chili'],
+    estimatedSavingsRM: Math.round(savings * 100) / 100,
+    estimatedWasteSavedKg: Math.round(waste * 100) / 100,
+    instructions: t.steps,
+    fallback: true,
+  }));
+}
+
 export async function POST(req) {
   try {
     const { ingredients, equipment, style } = await req.json();
 
     if (!Array.isArray(ingredients) || ingredients.length === 0) {
       return NextResponse.json({ error: 'Select at least one ingredient' }, { status: 400 });
+    }
+
+    if (!process.env.ILMU_API_KEY) {
+      return NextResponse.json({ recipes: fallbackRecipes(ingredients, equipment, style) });
     }
 
     const ingredientList = ingredients
